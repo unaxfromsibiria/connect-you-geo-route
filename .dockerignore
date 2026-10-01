@@ -2,3 +2,5 @@ target
 back
 data/*.mmdb
 docker-compose.yml
+pm/*
+examples/*

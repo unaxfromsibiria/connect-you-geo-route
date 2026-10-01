@@ -6,7 +6,31 @@ A simple network service with Geo IP that redirects TCP connections based on all
 
 The application is designed for efficient traffic throttling with filtering by IP addresses, subnets, and GeoIP data.
 
-The service also tracks traffic statistics and outputs them at regular intervals (default is once per minute, but this can be configured with `STAT_SHOW_INTERVAL`).
+## CLI options
+
+| Option | Description |
+|--------|-------------|
+| `--stat` | Print current statistics from the stats file as a table, then exit without starting the service |
+| `--help` | Show help message with all available options and environment variables, then exit |
+
+## Environment variables
+
+Service code is `[a-zA-Z_-]+`. When omitted in a value, it applies to all services. Multiple entries are separated by `;`, values within an entry by `,`.
+
+| Variable | Description | Default | Example |
+|----------|-------------|---------|---------|
+| `TCP_SOCKET_LISTEN` | Listen sockets per service (`code:ip:port`) | — | `web:0.0.0.0:8080;smb:0.0.0.0:445` |
+| `TCP_SOCKET_TARGET` | Target socket for allowed connections | — | `web:10.1.1.10:8080;smb:10.1.1.20:9090` |
+| `TCP_SOCKET_GUEST` | Guest socket for forbidden connections | — | `web:10.1.1.10:8000;smb:10.1.1.20:8000` |
+| `IP_WHITE_LIST` | Semicolon-separated list of allowed IPs | — | `127.0.0.1;10.1.1.2` |
+| `WHITE_SUBNETS` | Allowed subnets per service (`code:cidr`) | — | `web:10.10.1.0/24;10.10.0.0/16` |
+| `CITY_LIST` | Allowed cities per service (GeoIP, case-insensitive) | — | `web:London,Rome;smb:Beijing,Paris` |
+| `BUFFER_SIZE` | Buffer size in bytes for traffic copy | `2048` | `4096` |
+| `WORKERS` | Number of Tokio worker threads; 0 or unset = auto-detect CPU cores | auto | `4` |
+| `STAT_SHOW_INTERVAL` | Interval in seconds between statistics dumps | `60` | `30` |
+| `STAT_FILE` | Path to the stats file; empty or unset disables statistics | disabled | `/var/log/stats.txt` |
+| `GEOIP_DB_PATH` | Path to GeoLite2-City.mmdb | `data/GeoLite2-City.mmdb` | `/opt/geoip/GeoLite2-City.mmdb` |
+| `CHECK_IP` | Semicolon-separated IPs to look up at startup (debug) | — | `8.8.8.8;1.1.1.1` |
 
 ## Prerequisites
 

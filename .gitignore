@@ -2,3 +2,5 @@
 back/*
 .vscode
 data/*.mmdb
+pm/*
+examples/*
