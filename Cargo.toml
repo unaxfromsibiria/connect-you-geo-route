@@ -1,10 +1,10 @@
 [package]
 name = "connect-you-geo"
-version = "0.2.0"
+version = "0.2.1"
 edition = "2024"
 
 [dependencies]
-tokio = { version = "~1.53", features = ["full"] }
+tokio = { version = "~1.54", features = ["full"] }
 maxminddb = { version = "~0.32" }
 log = { version = "~0.4", features = ["std", "serde"] }
 env_logger = { version = "~0.11" }
