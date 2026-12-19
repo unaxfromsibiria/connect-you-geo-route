@@ -1,4 +1,5 @@
 use std::env;
+use std::fs;
 use log::{info, warn};
 use maxminddb::{geoip2, Reader};
 use std::net::IpAddr;
@@ -18,6 +19,7 @@ const ENV_GEOIP_DB: &str = "GEOIP_DB_PATH";
 const ENV_CITY_LIST: &str = "CITY_LIST";  // value eg: web:London,Rome;smb:Beijing,Paris
 const ENV_CHECK_IP: &str = "CHECK_IP";
 const ENV_SUBNETS: &str = "WHITE_SUBNETS"; // value eg: web:10.10.1.0/24;10.10.0.0/16
+const ENV_BLACK_LIST_FILE: &str = "BLACK_LIST_FILE"; // path to a file with blacklisted IPs/subnets, one per line (unset/empty = no blacklist)
 const ENV_STAT_FILE: &str = "STAT_FILE"; // value eg: /var/log/stats.txt (empty/unset disables statistics)
 const ENV_WORKERS: &str = "WORKERS"; // value eg: 4 (0 or unset = auto-detect CPU cores)
 
@@ -43,12 +45,14 @@ pub struct Settings {
     pub file_path_mmdb: String,
     pub check_ip_list: Vec<String>,
     pub subnets: HashMap<String, Vec<IpNetwork>>,
+    pub black_list: Vec<IpNetwork>,
 }
 
 pub trait DataValidator {
     fn is_allowed(&self, ip: &str) -> bool;
     fn is_city_allowed(&self, ip: &str, db: &Reader<Vec<u8>>, service_code: &str) -> bool;
     fn in_subnet(&self, ip: &str, service_code: &str) -> bool;
+    fn in_black_list(&self, ip: &str) -> bool;
 }
 
 impl DataValidator for Settings {
@@ -105,6 +109,14 @@ impl DataValidator for Settings {
         }
         false
     }
+
+    fn in_black_list(&self, ip: &str) -> bool {
+        let ip_addr = match ip.parse::<IpAddr>() {
+            Ok(addr) => addr,
+            Err(_) => return false,
+        };
+        self.black_list.iter().any(|net| net.contains(ip_addr))
+    }
 }
 
 fn _validate_port(val: u32) -> bool {
@@ -129,6 +141,30 @@ fn _validate_socket(val: &str) -> Option<(String, u16)> {
 
 fn _validate_uint_size(val: &str) -> Option<usize> {
     val.parse::<usize>().ok()
+}
+
+// load blacklisted IPs/subnets from a file, one entry per line; missing/empty file gives an empty list
+fn _load_black_list(path: &str) -> Vec<IpNetwork> {
+    let content = match fs::read_to_string(path) {
+        Ok(content) => content,
+        Err(e) => {
+            warn!("Cannot read black list file '{}': {}", path, e);
+            return Vec::new();
+        }
+    };
+    content.lines().filter_map(|line| {
+        let line = line.trim();
+        if line.is_empty() {
+            return None;
+        }
+        match line.parse::<IpNetwork>() {
+            Ok(network) => Some(network),
+            Err(e) => {
+                warn!("Invalid black list entry '{}': {}", line, e);
+                None
+            }
+        }
+    }).collect()
 }
 
 // parse "code:v1,v2;code2:v3" into a map of service code ("" = all services) to values
@@ -266,6 +302,13 @@ pub fn create_settings() -> Settings {
         subnets.insert(code, parsed);
     }
 
+    // blacklisted IPs/subnets from a file (unset/empty path = no blacklist)
+    let black_list = match env::var(ENV_BLACK_LIST_FILE) {
+        Ok(path) if !path.trim().is_empty() => _load_black_list(&path),
+        _ => Vec::new(),
+    };
+    info!("Black list entries: {}", black_list.len());
+
     Settings {
         cities,
         ip_addresses,
@@ -277,6 +320,7 @@ pub fn create_settings() -> Settings {
         file_path_mmdb,
         check_ip_list,
         subnets,
+        black_list,
     }
 }
 
@@ -374,6 +418,7 @@ mod tests {
             file_path_mmdb: "".to_string(),
             check_ip_list: vec![],
             subnets: HashMap::new(),
+            black_list: vec![],
         };
 
         assert!(settings.is_allowed("127.0.0.1"));
@@ -400,6 +445,7 @@ mod tests {
             file_path_mmdb: "".to_string(),
             check_ip_list: vec![],
             subnets,
+            black_list: vec![],
         };
 
         // global list applies to any service code
@@ -428,6 +474,7 @@ mod tests {
             file_path_mmdb: "".to_string(),
             check_ip_list: vec![],
             subnets,
+            black_list: vec![],
         };
 
         // each service only matches its own subnet list
@@ -463,6 +510,7 @@ mod tests {
             file_path_mmdb: "".to_string(),
             check_ip_list: vec![],
             subnets: HashMap::new(),
+            black_list: vec![],
         };
 
         // 8.8.8.8 resolves to a city not in any list -> forbidden for every service
@@ -495,8 +543,39 @@ mod tests {
             file_path_mmdb: "".to_string(),
             check_ip_list: vec![],
             subnets: HashMap::new(),
+            black_list: vec![],
         };
 
         assert!(!settings.is_city_allowed("8.8.8.8", &db, "web"));
+    }
+
+    #[test]
+    fn test_settings_in_black_list() {
+        let settings = Settings {
+            ip_addresses: vec![],
+            cities: HashMap::new(),
+            services: HashMap::new(),
+            buffer_size: 1024,
+            stat_delay: 60,
+            stat_file: String::new(),
+            workers: 0,
+            file_path_mmdb: "".to_string(),
+            check_ip_list: vec![],
+            subnets: HashMap::new(),
+            black_list: vec![
+                "10.0.0.0/8".parse().unwrap(),
+                "192.168.1.50".parse().unwrap(),
+            ],
+        };
+
+        assert!(settings.in_black_list("10.1.2.3"));       // inside the subnet
+        assert!(settings.in_black_list("192.168.1.50"));   // exact address
+        assert!(!settings.in_black_list("192.168.1.51"));  // outside
+        assert!(!settings.in_black_list("not-an-ip"));     // invalid input
+    }
+
+    #[test]
+    fn test_load_black_list_missing_file() {
+        assert!(_load_black_list("/nonexistent/path/black.list").is_empty());
     }
 }

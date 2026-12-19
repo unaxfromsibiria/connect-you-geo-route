@@ -138,6 +138,10 @@ async fn run(settings: &Settings) -> Result<(), Box<dyn std::error::Error>> {
                 if is_allow_ip {
                     info!("connection from {} to service '{}' allowed", ip, service_code);
                     stat::add_connection(&service_code).await;
+                } else if local_settings.in_black_list(&ip) {
+                    // whitelist has priority: only non-allowed connections reach this check
+                    warn!("connection from {} to service '{}' blacklisted, dropping", ip, service_code);
+                    continue;
                 } else {
                     warn!("connection from {} to service '{}' forbidden", ip, service_code);
                     let key = {

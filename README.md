@@ -24,6 +24,7 @@ Service code is `[a-zA-Z_-]+`. When omitted in a value, it applies to all servic
 | `TCP_SOCKET_GUEST` | Guest socket for forbidden connections | — | `web:10.1.1.10:8000;smb:10.1.1.20:8000` |
 | `IP_WHITE_LIST` | Semicolon-separated list of allowed IPs | — | `127.0.0.1;10.1.1.2` |
 | `WHITE_SUBNETS` | Allowed subnets per service (`code:cidr`) | — | `web:10.10.1.0/24;10.10.0.0/16` |
+| `BLACK_LIST_FILE` | Path to a file with blacklisted IPs/subnets (one per line); unset or empty disables the blacklist, whitelist has priority | disabled | `/etc/connect-you-geo/black.list` |
 | `CITY_LIST` | Allowed cities per service (GeoIP, case-insensitive) | — | `web:London,Rome;smb:Beijing,Paris` |
 | `BUFFER_SIZE` | Buffer size in bytes for traffic copy | `2048` | `4096` |
 | `WORKERS` | Number of Tokio worker threads; 0 or unset = auto-detect CPU cores | auto | `4` |
