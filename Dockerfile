@@ -1,9 +1,9 @@
-FROM rust:1.97 AS builder
+FROM rust:1-trixie AS builder
 WORKDIR /usr/src/connection-service
 COPY . .
 RUN cargo build --release --locked
 
-FROM debian:bookworm-slim
+FROM debian:trixie-slim
 RUN apt update && \
     apt install -y curl procps && \
     rm -rf /var/lib/apt/lists/*
